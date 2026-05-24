@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SubShuffle</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="SubShuffle">
+<link rel="apple-touch-icon" href="icon-512.png">
+<link rel="manifest" href="manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script>if('serviceWorker' in navigator) navigator.serviceWorker.register('/subshuffle/sw.js');</script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f0f10;--surface:#18181b;--border:#27272a;
+  --text:#e4e4e7;--muted:#52525b;--hint:#71717a;
+  --accent:#4ade80;--accent-bg:rgba(74,222,128,0.08);
+  --red:#f87171;--font:'JetBrains Mono',monospace;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--font);
+  min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem}
+.wrap{width:100%;max-width:460px}
+.logo{font-size:11px;font-weight:700;color:var(--accent);letter-spacing:.2em;
+  text-transform:uppercase;margin-bottom:2.5rem;display:flex;align-items:center;gap:8px}
+.logo::before{content:'';width:8px;height:8px;border-radius:50%;
+  background:var(--accent);display:inline-block;animation:blink 2s step-end infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+.screen{display:none}.screen.active{display:block}
+h2{font-size:11px;font-weight:400;color:var(--hint);letter-spacing:.08em;
+  margin-bottom:1.5rem;padding-bottom:.75rem;border-bottom:1px solid var(--border)}
+h2::before{content:'// '}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  padding:18px;margin-bottom:12px}
+.btn{font-family:var(--font);font-size:11px;font-weight:700;cursor:pointer;
+  border-radius:7px;transition:all .15s;letter-spacing:.08em;padding:10px 18px}
+.btn-green{background:var(--accent);color:#000;border:none;width:100%}
+.btn-green:hover{opacity:.9}.btn-green:active{transform:scale(.99)}
+.btn-ghost{background:transparent;color:var(--hint);border:1px solid var(--border)}
+.btn-ghost:hover{color:var(--text);border-color:var(--hint)}
+.status{font-size:11px;color:var(--hint);margin-top:10px}
+.status::before{content:'> ';color:var(--accent)}
+.link-btn{font-size:11px;color:var(--muted);cursor:pointer;text-decoration:underline;
+  background:none;border:none;font-family:var(--font);padding:0;margin-top:12px;display:block}
+.link-btn:hover{color:var(--text)}
+.shuffle-area{text-align:center;padding:2.5rem 0}
+.sub-count{font-size:11px;color:var(--hint);margin-bottom:2rem}
+.sub-count span{color:var(--accent);font-weight:700}
+.btn-shuffle{width:168px;height:168px;border-radius:50%;background:var(--accent-bg);
+  border:2px solid var(--accent);color:var(--accent);font-family:var(--font);
+  font-size:13px;font-weight:700;letter-spacing:.12em;cursor:pointer;
+  transition:all .2s;display:flex;align-items:center;justify-content:center;margin:0 auto}
+.btn-shuffle:hover{background:rgba(74,222,128,.15);transform:scale(1.04)}
+.btn-shuffle:active{transform:scale(.97)}
+.btn-shuffle.spinning{animation:pulse .5s ease-in-out infinite alternate;pointer-events:none}
+@keyframes pulse{from{opacity:.5;transform:scale(.96)}to{opacity:1;transform:scale(1.04)}}
+.res-ch{font-size:10px;color:var(--hint);text-transform:uppercase;
+  letter-spacing:.12em;margin-bottom:6px}
+.res-title{font-size:14px;font-weight:500;line-height:1.5;margin-bottom:18px;color:var(--text)}
+.res-actions{display:flex;gap:8px}
+.btn-open{flex:1;background:var(--accent);color:#000;border:none;
+  font-size:12px;font-weight:700;letter-spacing:.05em;padding:10px}
+.divider{height:1px;background:var(--border);margin:1.5rem 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">SubShuffle</div>
+
+  <!-- AUTH -->
+  <div class="screen active" id="s-auth">
+    <h2>ログイン</h2>
+    <button class="btn btn-green" onclick="handleLogin()">Googleアカウントでログイン</button>
+    <div class="status">購読チャンネルリストの読み取り権限のみ使用します</div>
+  </div>
+
+  <!-- LOADING -->
+  <div class="screen" id="s-loading">
+    <h2>取得中</h2>
+    <div class="status" id="load-status">初期化中...</div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="screen" id="s-main">
+    <div class="shuffle-area">
+      <div class="sub-count" id="sub-count"></div>
+      <button class="btn-shuffle" id="btn-shuffle" onclick="doShuffle()">SHUFFLE</button>
+    </div>
+    <div class="divider"></div>
+    <button class="link-btn" onclick="clearCache()">↺ 購読リストを再取得</button>
+  </div>
+
+  <!-- RESULT -->
+  <div class="screen" id="s-result">
+    <h2>チャンネルが決まりました</h2>
+    <div class="card">
+      <div class="res-ch" id="res-ch"></div>
+      <div class="res-title" id="res-title"></div>
+      <div class="res-actions">
+        <button class="btn btn-open" onclick="openVideo()">YouTubeで開く →</button>
+        <button class="btn btn-ghost" onclick="doShuffle()">別の動画</button>
+      </div>
+    </div>
+    <button class="link-btn" onclick="show('s-main')">← 戻る</button>
+  </div>
+</div>
+
+<script>
+const API = 'https://www.googleapis.com/youtube/v3';
+const CLIENT_ID = '53425628759-0nk07ve5tq2btij3qjaue0qa3ruo8u8a.apps.googleusercontent.com';
+let tokenClient = null;
+let token = null;
+let subs = [];
+let currentVideo = null;
+let pendingShuffle = false;
+
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function clearCache(){
+  localStorage.removeItem('ss_subs');
+  subs = [];
+  show('s-auth');
+}
+
+function getCached(){
+  try{
+    const r = localStorage.getItem('ss_subs');
+    if(!r) return null;
+    const {data,ts} = JSON.parse(r);
+    if(Date.now()-ts > 3600*1000) return null;
+    return data;
+  }catch{return null;}
+}
+
+function initApp(){
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID,
+    scope: 'https://www.googleapis.com/auth/youtube.readonly',
+    callback: async(res)=>{
+      if(res.error){alert('ログインエラー: '+res.error);return;}
+      token = res.access_token;
+      if(!subs.length){
+        await loadSubs();
+      } else {
+        showMain();
+      }
+      if(pendingShuffle){pendingShuffle=false;doShuffle();}
+    }
+  });
+
+  const cached = getCached();
+  if(cached){subs=cached;showMain();}
+  else{show('s-auth');}
+}
+
+function handleLogin(){
+  if(!tokenClient){alert('ページを再読み込みしてください');return;}
+  tokenClient.requestAccessToken();
+}
+
+async function loadSubs(){
+  show('s-loading');
+  const channels = [];
+  let pageToken = null;
+  try{
+    do{
+      document.getElementById('load-status').textContent = `取得中... ${channels.length}チャンネル`;
+      const u = new URL(`${API}/subscriptions`);
+      u.searchParams.set('part','snippet');
+      u.searchParams.set('mine','true');
+      u.searchParams.set('maxResults','50');
+      if(pageToken) u.searchParams.set('pageToken',pageToken);
+      const r = await fetch(u.toString(),{headers:{Authorization:`Bearer ${token}`}});
+      const d = await r.json();
+      if(d.error) throw new Error(d.error.message);
+      d.items.forEach(i=>channels.push({
+        id: i.snippet.resourceId.channelId,
+        title: i.snippet.title
+      }));
+      pageToken = d.nextPageToken;
+    }while(pageToken);
+    subs = channels;
+    localStorage.setItem('ss_subs',JSON.stringify({data:channels,ts:Date.now()}));
+    showMain();
+  }catch(e){
+    document.getElementById('load-status').textContent = 'エラー: '+e.message;
+  }
+}
+
+function showMain(){
+  document.getElementById('sub-count').innerHTML =
+    `<span>${subs.length}</span> チャンネルから選びます`;
+  show('s-main');
+}
+
+async function doShuffle(win){
+  if(!token){
+    pendingShuffle = true;
+    if(!tokenClient){alert('ページを再読み込みしてください');return;}
+    tokenClient.requestAccessToken();
+    return;
+  }
+  const newWin = win || window.open('about:blank','_blank');
+  const btn = document.getElementById('btn-shuffle');
+  btn.classList.add('spinning');
+  btn.textContent = '...';
+  try{
+    const ch = subs[Math.floor(Math.random()*subs.length)];
+    const cr = await fetch(`${API}/channels?part=contentDetails&id=${ch.id}`,
+      {headers:{Authorization:`Bearer ${token}`}});
+    const cd = await cr.json();
+    if(!cd.items?.length){
+      btn.classList.remove('spinning');btn.textContent='SHUFFLE';
+      if(newWin) newWin.close();
+      return doShuffle(window.open('about:blank','_blank'));
+    }
+    const pid = cd.items[0].contentDetails.relatedPlaylists.uploads;
+    const vr = await fetch(`${API}/playlistItems?part=snippet&playlistId=${pid}&maxResults=50`,
+      {headers:{Authorization:`Bearer ${token}`}});
+    const vd = await vr.json();
+    if(!vd.items?.length){
+      btn.classList.remove('spinning');btn.textContent='SHUFFLE';
+      if(newWin) newWin.close();
+      return doShuffle(window.open('about:blank','_blank'));
+    }
+    const v = vd.items[Math.floor(Math.random()*vd.items.length)];
+    currentVideo = {
+      id: v.snippet.resourceId.videoId,
+      title: v.snippet.title,
+      channel: ch.title
+    };
+    const url = `https://www.youtube.com/watch?v=${currentVideo.id}`;
+    if(newWin) newWin.location.href = url;
+    btn.classList.remove('spinning');btn.textContent='SHUFFLE';
+    document.getElementById('res-ch').textContent = ch.title;
+    document.getElementById('res-title').textContent = currentVideo.title;
+    show('s-result');
+  }catch(e){
+    btn.classList.remove('spinning');btn.textContent='SHUFFLE';
+    if(newWin) newWin.close();
+    if(e.message?.includes('401')){token=null;tokenClient.requestAccessToken();}
+    else alert('エラー: '+e.message);
+  }
+}
+
+function openVideo(){
+  if(currentVideo) window.open(`https://www.youtube.com/watch?v=${currentVideo.id}`,'_blank');
+}
+
+window.onload = ()=>{
+  const wait = setInterval(()=>{
+    if(window.google?.accounts){clearInterval(wait);initApp();}
+  },100);
+};
+</script>
+</body>
+</html>
