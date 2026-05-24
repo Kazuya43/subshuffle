@@ -198,14 +198,13 @@ function showMain(){
   show('s-main');
 }
 
-async function doShuffle(win){
+async function doShuffle(){
   if(!token){
     pendingShuffle = true;
     if(!tokenClient){alert('ページを再読み込みしてください');return;}
     tokenClient.requestAccessToken();
     return;
   }
-  const newWin = win || window.open('about:blank','_blank');
   const btn = document.getElementById('btn-shuffle');
   btn.classList.add('spinning');
   btn.textContent = '...';
@@ -216,8 +215,7 @@ async function doShuffle(win){
     const cd = await cr.json();
     if(!cd.items?.length){
       btn.classList.remove('spinning');btn.textContent='SHUFFLE';
-      if(newWin) newWin.close();
-      return doShuffle(window.open('about:blank','_blank'));
+      return doShuffle();
     }
     const pid = cd.items[0].contentDetails.relatedPlaylists.uploads;
     const vr = await fetch(`${API}/playlistItems?part=snippet&playlistId=${pid}&maxResults=50`,
@@ -225,8 +223,7 @@ async function doShuffle(win){
     const vd = await vr.json();
     if(!vd.items?.length){
       btn.classList.remove('spinning');btn.textContent='SHUFFLE';
-      if(newWin) newWin.close();
-      return doShuffle(window.open('about:blank','_blank'));
+      return doShuffle();
     }
     const v = vd.items[Math.floor(Math.random()*vd.items.length)];
     currentVideo = {
@@ -234,22 +231,19 @@ async function doShuffle(win){
       title: v.snippet.title,
       channel: ch.title
     };
-    const url = `https://www.youtube.com/watch?v=${currentVideo.id}`;
-    if(newWin) newWin.location.href = url;
     btn.classList.remove('spinning');btn.textContent='SHUFFLE';
     document.getElementById('res-ch').textContent = ch.title;
     document.getElementById('res-title').textContent = currentVideo.title;
     show('s-result');
   }catch(e){
     btn.classList.remove('spinning');btn.textContent='SHUFFLE';
-    if(newWin) newWin.close();
     if(e.message?.includes('401')){token=null;tokenClient.requestAccessToken();}
     else alert('エラー: '+e.message);
   }
 }
 
 function openVideo(){
-  if(currentVideo) window.open(`https://www.youtube.com/watch?v=${currentVideo.id}`,'_blank');
+  if(currentVideo) window.location.href = `https://www.youtube.com/watch?v=${currentVideo.id}`;
 }
 
 window.onload = ()=>{
